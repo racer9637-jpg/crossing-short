@@ -1,0 +1,42 @@
+name: render
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        default: stills
+        options: [stills, video]
+      light:
+        type: choice
+        default: full
+        options: [full, lite]
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      VIDEO: "02_crossing"
+      REMOTION_LOOK: ${{ inputs.light }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: unzip -q animated-shorts-kit-v1.zip -d kit
+      - run: sudo apt-get update && sudo apt-get install -y libnss3 libdbus-1-3 libatk1.0-0 libgbm-dev libasound2t64 libxrandr2 libxkbcommon-dev libxfixes3 libxcomposite1 libxdamage1 libatk-bridge2.0-0 libpango-1.0-0 libcairo2 libcups2
+      - run: npm install
+        working-directory: kit/code
+      - run: mkdir -p out && (npx tsx --tsconfig src/videos/02_crossing/tsconfig.json src/engine/check/gates.ts > out/checks.txt 2>&1 || true)
+        working-directory: kit/code
+      - if: inputs.mode == 'stills'
+        working-directory: kit/code
+        run: |
+          for f in $(python3 scripts/frames.py); do npx remotion still src/index.ts Preview out/frame_$f.png --frame=$f --gl=swangle > out/log_$f.txt 2>&1 || true; done
+      - if: inputs.mode == 'video'
+        working-directory: kit/code
+        run: npx remotion render src/index.ts Preview out/v1_${{ inputs.light }}.mp4 --codec h264 --gl=swangle --concurrency=4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v1-output
+          path: kit/code/out
